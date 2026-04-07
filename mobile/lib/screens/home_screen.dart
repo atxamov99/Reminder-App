@@ -135,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: SegmentedButton<int>(
                     segments: const [
                       ButtonSegment(value: 0, label: Text('Barchasi')),
-                      ButtonSegment(value: 1, label: Text('Kutilmoqda')),
+                      ButtonSegment(value: 1, label: Text('Kutilmoq')),
                       ButtonSegment(value: 2, label: Text('Bajarilgan')),
                     ],
                     selected: {_filterIndex},

@@ -3,8 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://aphotic-verbally-nikia.ngrok-free.dev'; // Ngrok URL
-  // Wi-Fi uchun: http://10.200.77.158:5000
+  static const String baseUrl = 'http://192.168.0.160:5000'; // Wi-Fi IP
+  // Ngrok: https://aphotic-verbally-nikia.ngrok-free.dev (eskirgan)
   // Android emulator uchun: http://10.0.2.2:5000
   // iOS simulator uchun: http://localhost:5000
 
