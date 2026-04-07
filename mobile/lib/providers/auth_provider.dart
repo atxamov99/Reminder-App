@@ -39,10 +39,10 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> register(String email, String password) async {
+  Future<bool> register(String name, String email, String password) async {
     _error = null;
     try {
-      final data = await ApiService.register(email, password);
+      final data = await ApiService.register(name, email, password);
       if (data['token'] != null) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('token', data['token']);

@@ -22,7 +22,7 @@ class SoundService {
         await _player.setAsset(option.assetPath!);
         await _player.play();
       } else if (option.type == SoundType.system && option.systemUri != null) {
-        await _player.setUri(Uri.parse(option.systemUri!));
+        await _player.setUrl(option.systemUri!);
         await _player.play();
       } else if (option.type == SoundType.custom && option.customPath != null) {
         await _player.setFilePath(option.customPath!);
