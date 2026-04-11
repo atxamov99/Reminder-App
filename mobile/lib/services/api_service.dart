@@ -1,56 +1,21 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.0.160:5000'; // Wi-Fi IP
-  // Ngrok: https://aphotic-verbally-nikia.ngrok-free.dev (eskirgan)
-  // Android emulator uchun: http://10.0.2.2:5000
-  // iOS simulator uchun: http://localhost:5000
+  static const String baseUrl = 'https://aphotic-verbally-nikia.ngrok-free.dev';
 
   static const Duration _timeout = Duration(seconds: 10);
 
-  static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
-  }
-
-  static Future<Map<String, String>> _headers({bool auth = false}) async {
-    final headers = {
-      'Content-Type': 'application/json',
-      'ngrok-skip-browser-warning': 'true',
-    };
-    if (auth) {
-      final token = await getToken();
-      if (token != null) headers['Authorization'] = 'Bearer $token';
-    }
-    return headers;
-  }
-
-  // AUTH
-  static Future<Map<String, dynamic>> login(String email, String password) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: await _headers(),
-      body: jsonEncode({'email': email, 'password': password}),
-    ).timeout(_timeout);
-    return jsonDecode(res.body);
-  }
-
-  static Future<Map<String, dynamic>> register(String name, String email, String password) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/auth/register'),
-      headers: await _headers(),
-      body: jsonEncode({'name': name, 'email': email, 'password': password}),
-    ).timeout(_timeout);
-    return jsonDecode(res.body);
-  }
+  static const Map<String, String> _headers = {
+    'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+  };
 
   // REMINDERS
   static Future<List<dynamic>> getReminders() async {
     final res = await http.get(
-      Uri.parse('$baseUrl/reminders'),
-      headers: await _headers(auth: true),
+      Uri.parse('$baseUrl/api/reminders'),
+      headers: _headers,
     ).timeout(_timeout);
     final data = jsonDecode(res.body);
     return data is List ? data : data['reminders'] ?? [];
@@ -58,26 +23,34 @@ class ApiService {
 
   static Future<Map<String, dynamic>> createReminder(Map<String, dynamic> body) async {
     final res = await http.post(
-      Uri.parse('$baseUrl/reminders'),
-      headers: await _headers(auth: true),
+      Uri.parse('$baseUrl/api/reminders'),
+      headers: _headers,
       body: jsonEncode(body),
     ).timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      String msg = "Server xatosi: ${res.statusCode}";
+      try {
+        final err = jsonDecode(res.body);
+        if (err is Map && err['message'] != null) msg = err['message'].toString();
+      } catch (_) {}
+      throw Exception(msg);
+    }
     return jsonDecode(res.body);
   }
 
   static Future<Map<String, dynamic>> toggleComplete(String id, bool isCompleted) async {
     final res = await http.patch(
-      Uri.parse('$baseUrl/reminders/$id'),
-      headers: await _headers(auth: true),
+      Uri.parse('$baseUrl/api/reminders/$id'),
+      headers: _headers,
       body: jsonEncode({'isCompleted': isCompleted}),
     ).timeout(_timeout);
     return jsonDecode(res.body);
   }
 
   static Future<Map<String, dynamic>> updateReminder(String id, Map<String, dynamic> body) async {
-    final res = await http.put(
-      Uri.parse('$baseUrl/reminders/$id'),
-      headers: await _headers(auth: true),
+    final res = await http.patch(
+      Uri.parse('$baseUrl/api/reminders/$id'),
+      headers: _headers,
       body: jsonEncode(body),
     ).timeout(_timeout);
     return jsonDecode(res.body);
@@ -85,8 +58,8 @@ class ApiService {
 
   static Future<void> deleteReminder(String id) async {
     await http.delete(
-      Uri.parse('$baseUrl/reminders/$id'),
-      headers: await _headers(auth: true),
+      Uri.parse('$baseUrl/api/reminders/$id'),
+      headers: _headers,
     ).timeout(_timeout);
   }
 }

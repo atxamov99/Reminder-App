@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/reminder.dart';
@@ -7,13 +8,18 @@ import '../models/sound_option.dart';
 import '../providers/reminder_provider.dart';
 import '../screens/edit_reminder_screen.dart';
 import '../theme/app_colors.dart';
-import '../theme/glass_decoration.dart';
 import 'category_picker_sheet.dart';
 
 class ReminderCard extends StatelessWidget {
   final Reminder reminder;
 
   const ReminderCard({super.key, required this.reminder});
+
+  static Color _priorityColor(String p) => switch (p) {
+    'high' => const Color(0xFFFF3B30),
+    'low'  => const Color(0xFF8E8E93),
+    _      => const Color(0xFFFF9500),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +28,7 @@ class ReminderCard extends StatelessWidget {
     final isDone = reminder.isCompleted;
     final dateStr = DateFormat('dd MMM, HH:mm').format(reminder.dateTime);
     final category = Category.fromId(reminder.categoryId);
+    final priorityColor = _priorityColor(reminder.priority);
     final sound = [
       ...SoundOption.assetSounds,
       ...SoundOption.systemSounds,
@@ -59,6 +66,8 @@ class ReminderCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
+          // Priority left border
+
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: AnimatedContainer(
@@ -98,6 +107,7 @@ class ReminderCard extends StatelessWidget {
                       builder: (_) => EditReminderScreen(reminder: reminder),
                     ),
                   ),
+                  onLongPress: () => _showActionSheet(context),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -177,79 +187,97 @@ class ReminderCard extends StatelessWidget {
                                 ),
                               ],
                               const SizedBox(height: 6),
+                              // Date + countdown row
                               Row(
                                 children: [
-                                  Icon(
-                                    Icons.schedule_rounded,
-                                    size: 13,
-                                    color: isPast && !isDone
-                                        ? AppColors.lightError
-                                        : Colors.grey,
-                                  ),
+                                  Icon(Icons.schedule_rounded, size: 13, color: isPast && !isDone ? AppColors.lightError : Colors.grey),
                                   const SizedBox(width: 3),
-                                  Text(
-                                    dateStr,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: isPast && !isDone
-                                              ? AppColors.lightError
-                                              : Colors.grey,
-                                        ),
-                                  ),
-                                  if (isPast && !isDone) ...[
+                                  Text(dateStr, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: isPast && !isDone ? AppColors.lightError : Colors.grey)),
+                                  if (reminder.repeatType != 'once') ...[
                                     const SizedBox(width: 6),
+                                    const Icon(Icons.repeat_rounded, size: 13, color: Colors.grey),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              // Countdown + Priority row
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      reminder.countdownText,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: isDone
+                                            ? AppColors.lightSuccess
+                                            : isPast
+                                                ? AppColors.lightError
+                                                : (isDark ? Colors.white54 : Colors.black45),
+                                      ),
+                                    ),
+                                  ),
+                                  // Priority badge
+                                  if (!isDone)
                                     Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: AppColors.lightError
-                                            .withOpacity(0.12),
+                                        color: priorityColor.withOpacity(0.12),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
-                                        "O'tdi",
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          color: AppColors.lightError,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        switch (reminder.priority) {
+                                          'high' => '↑ Yuqori',
+                                          'low'  => '↓ Past',
+                                          _      => '— O\'rta',
+                                        },
+                                        style: TextStyle(fontSize: 10, color: priorityColor, fontWeight: FontWeight.w600),
                                       ),
                                     ),
-                                  ],
-                                  if (reminder.repeatType != 'once') ...[
-                                    const SizedBox(width: 6),
-                                    const Icon(
-                                      Icons.repeat_rounded,
-                                      size: 13,
-                                      color: Colors.grey,
-                                    ),
-                                  ],
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Row(
                                 children: [
-                                  const Icon(Icons.music_note_rounded,
-                                      size: 13, color: Colors.grey),
+                                  const Icon(Icons.music_note_rounded, size: 13, color: Colors.grey),
                                   const SizedBox(width: 3),
-                                  Text(
-                                    soundName,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(color: Colors.grey),
-                                  ),
+                                  Text(soundName, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.grey)),
                                 ],
                               ),
                             ],
                           ),
                         ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: isDark ? Colors.white30 : Colors.black26,
-                          size: 20,
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: isDark ? Colors.white30 : Colors.black26,
+                              size: 20,
+                            ),
+                            const SizedBox(height: 8),
+                            GestureDetector(
+                              onTap: () async {
+                                HapticFeedback.mediumImpact();
+                                final confirm = await _confirmDelete(context);
+                                if (confirm == true && context.mounted) {
+                                  context.read<ReminderProvider>().deleteReminder(reminder.id);
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.lightError.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 16,
+                                  color: AppColors.lightError,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -282,6 +310,134 @@ class ReminderCard extends StatelessWidget {
     );
   }
 
+  Future<void> _showActionSheet(BuildContext context) async {
+    HapticFeedback.mediumImpact();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final isDone = reminder.isCompleted;
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      useSafeArea: true,
+      builder: (_) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+          child: Container(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xF01C1C1E) : const Color(0xF0F2F2F7),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              border: Border(
+                top: BorderSide(
+                  color: isDark ? Colors.white12 : Colors.white60,
+                  width: 0.5,
+                ),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.black.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      reminder.title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 18,
+                        letterSpacing: -0.4,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // Tahrirlash
+                _ActionTile(
+                  icon: Icons.edit_rounded,
+                  label: 'Tahrirlash',
+                  color: primary,
+                  isDark: isDark,
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EditReminderScreen(reminder: reminder),
+                      ),
+                    );
+                  },
+                ),
+                Divider(height: 1, indent: 56, color: isDark ? Colors.white10 : Colors.black.withOpacity(0.06)),
+                // Nusxalash
+                _ActionTile(
+                  icon: Icons.copy_rounded,
+                  label: 'Nusxalash',
+                  color: const Color(0xFF5AC8FA),
+                  isDark: isDark,
+                  onTap: () {
+                    Navigator.pop(context);
+                    context.read<ReminderProvider>().duplicateReminder(reminder.id);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Nusxa yaratildi'),
+                        behavior: SnackBarBehavior.floating,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        duration: const Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                ),
+                Divider(height: 1, indent: 56, color: isDark ? Colors.white10 : Colors.black.withOpacity(0.06)),
+                // Bajarildi toggle
+                _ActionTile(
+                  icon: isDone ? Icons.refresh_rounded : Icons.check_circle_rounded,
+                  label: isDone ? "Qayta ochish" : "Bajarildi deb belgilash",
+                  color: isDone ? Colors.orange : AppColors.lightSuccess,
+                  isDark: isDark,
+                  onTap: () {
+                    Navigator.pop(context);
+                    context.read<ReminderProvider>().toggleComplete(reminder.id);
+                  },
+                ),
+                Divider(height: 1, indent: 56, color: isDark ? Colors.white10 : Colors.black.withOpacity(0.06)),
+                // O'chirish
+                _ActionTile(
+                  icon: Icons.delete_rounded,
+                  label: "O'chirish",
+                  color: AppColors.lightError,
+                  isDark: isDark,
+                  onTap: () async {
+                    Navigator.pop(context);
+                    final confirm = await _confirmDelete(context);
+                    if (confirm == true && context.mounted) {
+                      context.read<ReminderProvider>().deleteReminder(reminder.id);
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<bool?> _confirmDelete(BuildContext context) {
     return showDialog<bool>(
       context: context,
@@ -300,6 +456,57 @@ class ReminderCard extends StatelessWidget {
             child: const Text("O'chirish"),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 18),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 16,
+                  color: label.contains("chirish") ? color : (isDark ? Colors.white : Colors.black),
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

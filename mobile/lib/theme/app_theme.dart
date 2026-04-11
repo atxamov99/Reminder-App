@@ -58,6 +58,13 @@ class AppTheme {
           foregroundColor: Colors.white,
           elevation: 8,
         ),
+        dividerTheme: const DividerThemeData(color: Colors.transparent),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.transparent,
+          indicatorColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+        ),
       );
 
   static ThemeData get dark => ThemeData(
@@ -112,6 +119,13 @@ class AppTheme {
           backgroundColor: AppColors.darkPrimary,
           foregroundColor: Colors.white,
           elevation: 8,
+        ),
+        dividerTheme: const DividerThemeData(color: Colors.transparent),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.transparent,
+          indicatorColor: Colors.transparent,
+          shadowColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
         ),
       );
 }

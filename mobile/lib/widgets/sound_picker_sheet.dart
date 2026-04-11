@@ -25,6 +25,7 @@ class SoundPickerSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      useSafeArea: true,
       builder: (_) => SoundPickerSheet(
         selectedSoundId: selectedSoundId,
         selectedSoundPath: selectedSoundPath,
@@ -43,6 +44,7 @@ class _SoundPickerSheetState extends State<SoundPickerSheet>
   late String _selectedId;
   List<SoundOption> _customSounds = [];
   String? _playingId;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -57,20 +59,43 @@ class _SoundPickerSheetState extends State<SoundPickerSheet>
     if (mounted) setState(() => _customSounds = list);
   }
 
-  Future<void> _preview(SoundOption option) async {
-    setState(() => _playingId = option.id);
-    await SoundService.instance.preview(option);
-    await Future.delayed(const Duration(seconds: 3));
-    await SoundService.instance.stopPreview();
-    if (mounted) setState(() => _playingId = null);
+  Future<void> _togglePreview(SoundOption option) async {
+    if (_playingId == option.id) {
+      // Stop current
+      await SoundService.instance.stopPreview();
+      if (mounted) setState(() => _playingId = null);
+    } else {
+      // Stop previous, play new
+      if (_playingId != null) {
+        await SoundService.instance.stopPreview();
+      }
+      setState(() => _playingId = option.id);
+      await SoundService.instance.preview(option);
+      // Auto-stop after 8 seconds
+      await Future.delayed(const Duration(seconds: 8));
+      if (mounted && _playingId == option.id) {
+        await SoundService.instance.stopPreview();
+        if (mounted) setState(() => _playingId = null);
+      }
+    }
   }
 
   Future<void> _addCustomSound() async {
+    setState(() => _isLoading = true);
     final option = await SoundService.instance.pickCustomSound();
+    setState(() => _isLoading = false);
     if (option != null) {
       await _loadCustomSounds();
-      setState(() => _selectedId = option.id);
+      if (mounted) setState(() => _selectedId = option.id);
     }
+  }
+
+  Future<void> _deleteCustomSound(SoundOption option) async {
+    await SoundService.instance.removeCustomSound(option.id);
+    if (_selectedId == option.id) {
+      setState(() => _selectedId = 'system_alarm');
+    }
+    await _loadCustomSounds();
   }
 
   @override
@@ -84,118 +109,46 @@ class _SoundPickerSheetState extends State<SoundPickerSheet>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final sheetBg = isDark
+        ? const Color(0xF01C1C1E)
+        : const Color(0xF0F2F2F7);
 
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+        filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
         child: Container(
-          height: MediaQuery.of(context).size.height * 0.65,
+          height: MediaQuery.of(context).size.height * 0.72,
           decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xE60A0A0F)
-                : const Color(0xE6FFFFFF),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            color: sheetBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
             border: Border(
               top: BorderSide(
-                color: Colors.white.withOpacity(isDark ? 0.1 : 0.5),
-                width: 1,
+                color: isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.6),
+                width: 0.5,
               ),
             ),
           ),
           child: Column(
             children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Ovoz tanlang',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TabBar(
-                controller: _tabCtrl,
-                indicatorColor: primary,
-                labelColor: primary,
-                tabs: const [
-                  Tab(text: 'Asset'),
-                  Tab(text: 'Tizim'),
-                  Tab(text: 'Mening'),
-                ],
-              ),
+              // Handle + header
+              _buildHeader(isDark, primary),
+              // Segmented tabs (iOS style)
+              _buildSegmentedControl(isDark, primary),
+              const SizedBox(height: 8),
+              // Content
               Expanded(
                 child: TabBarView(
                   controller: _tabCtrl,
                   children: [
-                    _buildSoundList(SoundOption.assetSounds),
-                    _buildSoundList(SoundOption.systemSounds),
-                    _buildCustomTab(),
+                    _buildSoundList(SoundOption.assetSounds, isDark, primary),
+                    _buildSoundList(SoundOption.systemSounds, isDark, primary),
+                    _buildCustomTab(isDark, primary),
                   ],
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20, 8, 20, MediaQuery.of(context).padding.bottom + 12,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.lightPrimary, AppColors.lightSecondary],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: primary.withOpacity(0.35),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: TextButton(
-                      onPressed: () {
-                        final all = [
-                          ...SoundOption.assetSounds,
-                          ...SoundOption.systemSounds,
-                          ..._customSounds,
-                        ];
-                        final selected = all.firstWhere(
-                          (s) => s.id == _selectedId,
-                          orElse: () => SoundOption.assetSounds.first,
-                        );
-                        widget.onSelected(selected);
-                      },
-                      child: const Text(
-                        'Saqlash',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              // Save button
+              _buildSaveButton(isDark, primary),
             ],
           ),
         ),
@@ -203,98 +156,190 @@ class _SoundPickerSheetState extends State<SoundPickerSheet>
     );
   }
 
-  Widget _buildSoundList(List<SoundOption> sounds) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
+  Widget _buildHeader(bool isDark, Color primary) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Column(
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white24 : Colors.black.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Text(
+                'Ovoz tanlang',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : Colors.black,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const Spacer(),
+              if (_playingId != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: primary.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.volume_up_rounded, size: 14, color: primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Ijro etilmoqda',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
+      ),
+    );
+  }
 
+  Widget _buildSegmentedControl(bool isDark, Color primary) {
+    final labels = ['App', 'Tizim', 'Mening'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AnimatedBuilder(
+        animation: _tabCtrl,
+        builder: (_, __) {
+          return Container(
+            height: 36,
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.1) : Colors.black.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: List.generate(labels.length, (i) {
+                final isSelected = _tabCtrl.index == i;
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => _tabCtrl.animateTo(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeInOut,
+                      margin: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? (isDark ? Colors.white.withOpacity(0.2) : Colors.white)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: isSelected
+                            ? [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 6, offset: const Offset(0, 2))]
+                            : [],
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        labels[i],
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                          color: isSelected
+                              ? (isDark ? Colors.white : Colors.black)
+                              : (isDark ? Colors.white54 : Colors.black38),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSoundList(List<SoundOption> sounds, bool isDark, Color primary) {
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       itemCount: sounds.length,
       itemBuilder: (_, i) {
         final s = sounds[i];
         final isSelected = _selectedId == s.id;
         final isPlaying = _playingId == s.id;
 
-        return GestureDetector(
+        return _SoundTile(
+          option: s,
+          isSelected: isSelected,
+          isPlaying: isPlaying,
+          isDark: isDark,
+          primary: primary,
           onTap: () => setState(() => _selectedId = s.id),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? primary.withOpacity(0.15)
-                  : (isDark
-                      ? Colors.white.withOpacity(0.05)
-                      : Colors.white.withOpacity(0.5)),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isSelected ? primary : Colors.transparent,
-                width: 1.5,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(s.icon, color: isSelected ? primary : null, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    s.name,
-                    style: TextStyle(
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.normal,
-                      color: isSelected ? primary : null,
-                    ),
-                  ),
-                ),
-                if (s.id != 'vibration_only')
-                  IconButton(
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        isPlaying
-                            ? Icons.stop_rounded
-                            : Icons.play_arrow_rounded,
-                        key: ValueKey(isPlaying),
-                        color: primary,
-                        size: 22,
-                      ),
-                    ),
-                    onPressed: () => _preview(s),
-                  ),
-                if (isSelected)
-                  Icon(Icons.check_circle_rounded, color: primary, size: 20),
-              ],
-            ),
-          ),
+          onPlayTap: s.id != 'vibration_only' ? () => _togglePreview(s) : null,
         );
       },
     );
   }
 
-  Widget _buildCustomTab() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = isDark ? AppColors.darkPrimary : AppColors.lightPrimary;
-
+  Widget _buildCustomTab(bool isDark, Color primary) {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _addCustomSound,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text("Musiqa qo'shish"),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: primary,
-                side: BorderSide(color: primary),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: _isLoading
+              ? Container(
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: primary.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: primary),
+                    ),
+                  ),
+                )
+              : GestureDetector(
+                  onTap: _addCustomSound,
+                  child: Container(
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: primary.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: primary.withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_rounded, color: primary, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          "Musiqadan tanlash",
+                          style: TextStyle(
+                            color: primary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
         ),
         Expanded(
           child: _customSounds.isEmpty
@@ -302,19 +347,229 @@ class _SoundPickerSheetState extends State<SoundPickerSheet>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.music_off_rounded,
-                          size: 48, color: Colors.grey.shade400),
-                      const SizedBox(height: 8),
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white10 : Colors.black.withOpacity(0.05),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.music_note_rounded,
+                          size: 32,
+                          color: isDark ? Colors.white30 : Colors.black26,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
                         "Hali musiqa qo'shilmagan",
-                        style: TextStyle(color: Colors.grey.shade500),
+                        style: TextStyle(
+                          color: isDark ? Colors.white38 : Colors.black38,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "Yuqoridagi tugmani bosing",
+                        style: TextStyle(
+                          color: isDark ? Colors.white24 : Colors.black26,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
                 )
-              : _buildSoundList(_customSounds),
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  itemCount: _customSounds.length,
+                  itemBuilder: (_, i) {
+                    final s = _customSounds[i];
+                    final isSelected = _selectedId == s.id;
+                    final isPlaying = _playingId == s.id;
+                    return _SoundTile(
+                      option: s,
+                      isSelected: isSelected,
+                      isPlaying: isPlaying,
+                      isDark: isDark,
+                      primary: primary,
+                      onTap: () => setState(() => _selectedId = s.id),
+                      onPlayTap: () => _togglePreview(s),
+                      onDelete: () => _deleteCustomSound(s),
+                    );
+                  },
+                ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSaveButton(bool isDark, Color primary) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.of(context).padding.bottom + 16),
+      child: GestureDetector(
+        onTap: () {
+          final all = [
+            ...SoundOption.assetSounds,
+            ...SoundOption.systemSounds,
+            ..._customSounds,
+          ];
+          final selected = all.firstWhere(
+            (s) => s.id == _selectedId,
+            orElse: () => SoundOption.assetSounds.first,
+          );
+          widget.onSelected(selected);
+        },
+        child: Container(
+          height: 52,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppColors.lightPrimary, AppColors.lightSecondary],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: primary.withOpacity(0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: const Text(
+            'Saqlash',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoundTile extends StatelessWidget {
+  final SoundOption option;
+  final bool isSelected;
+  final bool isPlaying;
+  final bool isDark;
+  final Color primary;
+  final VoidCallback onTap;
+  final VoidCallback? onPlayTap;
+  final VoidCallback? onDelete;
+
+  const _SoundTile({
+    required this.option,
+    required this.isSelected,
+    required this.isPlaying,
+    required this.isDark,
+    required this.primary,
+    required this.onTap,
+    this.onPlayTap,
+    this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeInOut,
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? primary.withOpacity(0.12)
+            : (isDark ? Colors.white.withOpacity(0.06) : Colors.white.withOpacity(0.7)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isSelected ? primary.withOpacity(0.5) : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? primary.withOpacity(0.2)
+                        : (isDark ? Colors.white10 : Colors.black.withOpacity(0.05)),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    option.icon,
+                    color: isSelected ? primary : (isDark ? Colors.white54 : Colors.black38),
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    option.name,
+                    style: TextStyle(
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                      color: isSelected
+                          ? primary
+                          : (isDark ? const Color(0xDEFFFFFF) : const Color(0xDE000000)),
+                      fontSize: 15,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+                if (onDelete != null) ...[
+                  IconButton(
+                    onPressed: onDelete,
+                    icon: Icon(Icons.delete_outline_rounded, size: 18, color: Colors.red.shade400),
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+                if (onPlayTap != null) ...[
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    onTap: onPlayTap,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isPlaying ? primary : primary.withOpacity(0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          isPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                          key: ValueKey(isPlaying),
+                          color: isPlaying ? Colors.white : primary,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (isSelected) ...[
+                  const SizedBox(width: 8),
+                  Icon(Icons.check_circle_rounded, color: primary, size: 20),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

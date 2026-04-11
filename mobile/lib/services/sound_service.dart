@@ -1,10 +1,13 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/sound_option.dart';
+
+const _nativeChannel = MethodChannel('reminder_app/battery');
 
 class SoundService {
   SoundService._();
@@ -19,13 +22,27 @@ class SoundService {
       if (option.id == 'vibration_only') return;
 
       if (option.type == SoundType.asset && option.assetPath != null) {
-        await _player.setAsset(option.assetPath!);
+        await _player.setAsset(option.assetPath!).timeout(const Duration(seconds: 5));
         await _player.play();
       } else if (option.type == SoundType.system && option.systemUri != null) {
-        await _player.setUrl(option.systemUri!);
+        // System sound URIs — use content URI directly
+        final uri = Uri.parse(option.systemUri!);
+        await _player
+            .setAudioSource(AudioSource.uri(uri))
+            .timeout(const Duration(seconds: 5));
         await _player.play();
       } else if (option.type == SoundType.custom && option.customPath != null) {
-        await _player.setFilePath(option.customPath!);
+        final path = option.customPath!;
+        // Support both content:// URIs and file paths
+        final Uri uri;
+        if (path.startsWith('content://') || path.startsWith('file://')) {
+          uri = Uri.parse(path);
+        } else {
+          uri = Uri.file(path);
+        }
+        await _player
+            .setAudioSource(AudioSource.uri(uri))
+            .timeout(const Duration(seconds: 10));
         await _player.play();
       }
     } catch (e) {
@@ -34,8 +51,12 @@ class SoundService {
   }
 
   Future<void> stopPreview() async {
-    await _player.stop();
+    try {
+      await _player.stop();
+    } catch (_) {}
   }
+
+  bool get isPlaying => _player.playing;
 
   Future<SoundOption?> pickCustomSound() async {
     final result = await FilePicker.platform.pickFiles(
@@ -46,6 +67,16 @@ class SoundService {
     final file = result.files.first;
     if (file.path == null) return null;
 
+    // File path o'rniga MediaStore content URI olishga harakat
+    String? soundPath = file.path;
+    try {
+      final contentUri = await _nativeChannel.invokeMethod<String>(
+        'getContentUriForPath',
+        {'path': file.path},
+      );
+      if (contentUri != null) soundPath = contentUri;
+    } catch (_) {}
+
     final id = 'custom_${DateTime.now().millisecondsSinceEpoch}';
     final name = file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
 
@@ -53,7 +84,7 @@ class SoundService {
       id: id,
       name: name,
       type: SoundType.custom,
-      customPath: file.path,
+      customPath: soundPath,
       icon: Icons.music_note_rounded,
     );
 

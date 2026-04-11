@@ -24,12 +24,13 @@ class GradientScaffold extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
+      extendBody: true,
       extendBodyBehindAppBar: true,
       appBar: appBar,
       floatingActionButton: floatingActionButton,
       floatingActionButtonLocation: floatingActionButtonLocation,
       bottomNavigationBar: bottomNavigationBar,
-      body: Container(
+      body: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -37,7 +38,7 @@ class GradientScaffold extends StatelessWidget {
             colors: gradientColors,
           ),
         ),
-        child: body,
+        child: SizedBox.expand(child: body),
       ),
     );
   }

@@ -18,9 +18,26 @@ class ReminderProvider extends ChangeNotifier {
           (r.description?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false),
         ).toList();
 
+  String? _lastError;
+
   bool get isLoading => _isLoading;
   String? get error => _error;
+  String? get lastError => _lastError;
   String get searchQuery => _searchQuery;
+
+  // Statistics
+  int get totalCount => _reminders.length;
+  int get completedCount => _reminders.where((r) => r.isCompleted).length;
+  int get pendingCount => _reminders.where((r) => !r.isCompleted).length;
+  int get overdueCount => _reminders.where((r) => !r.isCompleted && r.dateTime.isBefore(DateTime.now())).length;
+  int get todayCount {
+    final now = DateTime.now();
+    return _reminders.where((r) =>
+        !r.isCompleted &&
+        r.dateTime.year == now.year &&
+        r.dateTime.month == now.month &&
+        r.dateTime.day == now.day).length;
+  }
 
   void setSearchQuery(String q) {
     _searchQuery = q;
@@ -76,7 +93,8 @@ class ReminderProvider extends ChangeNotifier {
     String soundId = 'system_alarm',
     String? soundPath,
     String repeatType = 'once',
-    String categoryId = 'general',
+    String categoryId = 'other',
+    String priority = 'medium',
   }) async {
     try {
       final tempReminder = Reminder(
@@ -88,6 +106,7 @@ class ReminderProvider extends ChangeNotifier {
         soundPath: soundPath,
         repeatType: repeatType,
         categoryId: categoryId,
+        priority: priority,
       );
       final data = await ApiService.createReminder(tempReminder.toJson());
       final newReminder = Reminder.fromJson(data['reminder'] ?? data).copyWith(
@@ -95,10 +114,10 @@ class ReminderProvider extends ChangeNotifier {
         soundPath: soundPath,
         repeatType: repeatType,
         categoryId: categoryId,
+        priority: priority,
       );
 
       await _saveExtras(newReminder);
-
       _reminders.add(newReminder);
       _reminders.sort((a, b) => a.dateTime.compareTo(b.dateTime));
 
@@ -115,6 +134,7 @@ class ReminderProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
+      _lastError = e.toString().replaceFirst('Exception: ', '');
       return false;
     }
   }
@@ -127,7 +147,8 @@ class ReminderProvider extends ChangeNotifier {
     String soundId = 'system_alarm',
     String? soundPath,
     String repeatType = 'once',
-    String categoryId = 'general',
+    String categoryId = 'other',
+    String priority = 'medium',
   }) async {
     final index = _reminders.indexWhere((r) => r.id == id);
     if (index == -1) return false;
@@ -142,6 +163,7 @@ class ReminderProvider extends ChangeNotifier {
         soundPath: soundPath,
         repeatType: repeatType,
         categoryId: categoryId,
+        priority: priority,
       );
       await ApiService.updateReminder(id, updated.toJson());
       await _saveExtras(updated);
@@ -200,5 +222,41 @@ class ReminderProvider extends ChangeNotifier {
       _reminders.removeWhere((r) => r.id == id);
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Mavjud eslatmani nusxalash (+1 kun keyingi vaqtga)
+  Future<bool> duplicateReminder(String id) async {
+    final original = _reminders.firstWhere((r) => r.id == id);
+    final newDateTime = original.dateTime.add(const Duration(days: 1));
+    return addReminder(
+      '${original.title} (nusxa)',
+      original.description,
+      newDateTime,
+      soundId: original.soundId,
+      soundPath: original.soundPath,
+      repeatType: original.repeatType,
+      categoryId: original.categoryId,
+      priority: original.priority,
+    );
+  }
+
+  /// Ko'p eslatmani birdan o'chirish
+  Future<void> deleteMultiple(List<String> ids) async {
+    for (final id in ids) {
+      await deleteReminder(id);
+    }
+  }
+
+  /// Statistika: kategoriya bo'yicha
+  Map<String, Map<String, int>> get statsByCategory {
+    final result = <String, Map<String, int>>{};
+    for (final r in _reminders) {
+      result.putIfAbsent(r.categoryId, () => {'total': 0, 'completed': 0});
+      result[r.categoryId]!['total'] = result[r.categoryId]!['total']! + 1;
+      if (r.isCompleted) {
+        result[r.categoryId]!['completed'] = result[r.categoryId]!['completed']! + 1;
+      }
+    }
+    return result;
   }
 }

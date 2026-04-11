@@ -1,15 +1,14 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/gradient_scaffold.dart';
 import '../widgets/glass_card.dart';
 import '../theme/app_colors.dart';
-import 'login_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  final bool showBackButton;
+  const SettingsScreen({super.key, this.showBackButton = true});
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +18,10 @@ class SettingsScreen extends StatelessWidget {
 
     return GradientScaffold(
       appBar: AppBar(
-        leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded), onPressed: () => Navigator.pop(context)),
+        leading: showBackButton
+            ? IconButton(icon: const Icon(Icons.arrow_back_ios_new_rounded), onPressed: () => Navigator.pop(context))
+            : null,
+        automaticallyImplyLeading: showBackButton,
         title: const Text('Sozlamalar'),
       ),
       body: SafeArea(
@@ -38,60 +40,6 @@ class SettingsScreen extends StatelessWidget {
                 trailing: Switch.adaptive(value: themeProvider.isDark, onChanged: (_) => themeProvider.toggle(), activeColor: primary),
                 isDark: isDark,
                 showDivider: false,
-              ),
-            ),
-            const SizedBox(height: 20),
-            _SectionLabel(text: 'Hisob', isDark: isDark),
-            const SizedBox(height: 8),
-            GlassCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  Consumer<AuthProvider>(
-                    builder: (_, auth, __) => _SettingsTile(
-                      icon: Icons.person_outline_rounded,
-                      iconColor: primary,
-                      title: 'Foydalanuvchi',
-                      subtitle: auth.username ?? "Noma'lum",
-                      isDark: isDark,
-                      showDivider: true,
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: Icons.logout_rounded,
-                    iconColor: AppColors.lightError,
-                    title: 'Chiqish',
-                    subtitle: 'Hisobdan chiqish',
-                    isDark: isDark,
-                    showDivider: false,
-                    onTap: () async {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (_) => AlertDialog(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                          title: const Text('Chiqish'),
-                          content: const Text('Hisobdan chiqmoqchimisiz?'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Bekor')),
-                            TextButton(style: TextButton.styleFrom(foregroundColor: AppColors.lightError), onPressed: () => Navigator.pop(context, true), child: const Text('Chiqish')),
-                          ],
-                        ),
-                      );
-                      if (confirm == true && context.mounted) {
-                        await context.read<AuthProvider>().logout();
-                        if (!context.mounted) return;
-                        Navigator.pushAndRemoveUntil(
-                          context,
-                          PageRouteBuilder(
-                            pageBuilder: (_, __, ___) => const LoginScreen(),
-                            transitionsBuilder: (_, anim, __, child) => FadeTransition(opacity: anim, child: child),
-                          ),
-                          (_) => false,
-                        );
-                      }
-                    },
-                  ),
-                ],
               ),
             ),
             const SizedBox(height: 20),
